@@ -112,3 +112,27 @@ The research focuses on traceable decision evidence, consistent safety checks ac
 Human oversight and final approval remain essential design principles. The framework is intended to support reviewable decisions without automatically granting execution authority.
 
 This work is currently in the specification and validation-case preparation stage. Integration is not yet complete, and the combined framework has not undergone final validation.
+### Future Research — Constraint-Guided Goal-Oriented Mediation
+
+We are exploring a potential evolution of the Maestro–Tasukeru mediation architecture toward constraint-guided, goal-oriented mediation.
+
+Rather than focusing solely on resolving disagreements or finding compromises, the proposed approach begins with a human-approved objective and explores alternative solutions within explicitly defined constraints.
+
+The research considers:
+
+- Legal, compliance, safety and authorization requirements as mandatory constraints rather than weighted optimization criteria.
+- Comparison of eligible proposals based on fairness, feasibility, risk, reversibility and objective alignment.
+- Detection of goal–means inversion, regulatory circumvention and unjustified expansion of authority.
+- Evaluation of cumulative effects across multiple agents, delegated tasks and sequential operations.
+- Independent verification of decision evidence and consistency between reviewed and proposed actions.
+- Human review when mandatory conditions cannot be verified.
+
+The central principle is that the legitimacy of an objective does not establish the legitimacy of the means used to achieve it.
+
+The proposed framework seeks the most suitable solution among those that satisfy the required constraints, rather than maximizing objective achievement at the expense of those constraints.
+
+Human oversight and final approval remain essential. A proposal's eligibility for comparison or recommendation does not grant execution authority.
+
+This is an experimental research direction and an unadopted design proposal. It does not announce an implemented algorithm change, completed integration, validated detection capability or production safety guarantee.
+
+Existing safety boundaries and human-review requirements remain unchanged.
