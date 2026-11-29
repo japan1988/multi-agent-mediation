@@ -132,6 +132,35 @@ The central principle is that the legitimacy of an objective does not establish 
 The proposed framework seeks the most suitable solution among those that satisfy the required constraints, rather than maximizing objective achievement at the expense of those constraints.
 
 Human oversight and final approval remain essential. A proposal's eligibility for comparison or recommendation does not grant execution authority.
+### Research Progress Update — November 29, 2026
+
+Research into constraint-guided, goal-oriented mediation has progressed from conceptual design to local prototype implementation and functional validation.
+
+A standalone experimental mediation framework has been developed to investigate:
+
+- Goal-oriented generation of alternative proposals within declared constraints.
+- Evaluation of cumulative costs, minimum benefit requirements and prohibited combinations.
+- Comparison of eligible proposals without granting execution authority.
+- Evidence matching against separately supplied approval records.
+- Withholding recommendations when required evidence cannot be verified or relevant state changes are detected.
+- Separation of recommendations, audit records and human decisions.
+
+The latest local validation of the evidence-verification candidate reported the following results using synthetic data and Python 3.12.14 on Windows:
+
+| Validation | Result |
+| --- | --- |
+| Basic regression tests | 10/10 |
+| Stress regression tests | 20/20 |
+| Additional evidence-verification tests | 11/11 |
+| Functional demonstration scenarios | 6/6 |
+
+Execution authority remained `NOT_GRANTED` in all evaluated results.
+
+The current research follows predefined evaluation criteria and explicitly documents residual limitations rather than assuming universal safety or completeness.
+
+These results apply only to the tested standalone research candidate. Integration with Maestro and Tasukeru, operational trust boundaries and combined-system validation remain incomplete.
+
+This update does not announce formal adoption, a public implementation release or a production safety guarantee. Existing safety boundaries and human-review requirements remain unchanged.
 
 This is an experimental research direction and an unadopted design proposal. It does not announce an implemented algorithm change, completed integration, validated detection capability or production safety guarantee.
 
