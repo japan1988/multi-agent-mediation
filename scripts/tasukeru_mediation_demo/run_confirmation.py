@@ -42,7 +42,7 @@ GateStopped = storage.GateStopped
 FixtureAuthority, FixtureDecision = storage.FixtureAuthority, storage.FixtureDecision
 LocalSimulationStore = storage.LocalSimulationStore
 
-BASELINE_HASHES = {
+LEGACY_BASELINE_HASHES = {
     ".github/workflows/tasukeru-analysis.yml": "13ff21a87b74e1f5461a25f5810d6fe90452f6d109296decfd16a9131e3f3f13",
     ".github/workflows/tasukeru-artifact-observer.yml": "fd9a8e01c21187db3c2b8eae216d8270f31fef075c273abaa1d3ac9b10bfbb5f",
     ".github/workflows/tasukeru-mediation-demo.yml": "0d139efc285e485a5a1d4e102775effb51b7e579b58f9409a5b7d41cd6ad119d",
@@ -50,6 +50,10 @@ BASELINE_HASHES = {
     "scripts/tasukeru_mediation_demo/run_demo.py": "d75f1cdabd6d477a9f3707d5233ed63dd016e2665c3e3b59202ab9c0b8212007",
     "scripts/tasukeru_mediation_demo/mediation_gate_draft.py": "779948bb83f7f2c2ec9c0732c7473e39a5ff1591ef697d36a1556a52d6848657",
     "scripts/tasukeru_mediation_demo/resubmission_controller_draft.py": "390fbfc7830c2145ab55328edb14486ebeec52b9c6e35908c542921ebec888b1",
+}
+BASELINE_HASHES = {
+    **LEGACY_BASELINE_HASHES,
+    "scripts/tasukeru_mediation_demo/run_demo.py": "053698470af9ae848643bd5fe2568bf6661dc85acf4d135d8f4cd9573ccefff8",
 }
 EXTRA_CODE = (".github/workflows/tasukeru-mediation-confirmation.yml",
               "scripts/tasukeru_mediation_demo/run_confirmation.py",

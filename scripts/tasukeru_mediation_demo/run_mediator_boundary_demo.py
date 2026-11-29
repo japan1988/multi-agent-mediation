@@ -23,7 +23,7 @@ VERSION = "tasukeru-literature-connection-fixture-v1"
 BASELINE_COMMIT = "4cc1e5e0a0575ad26879a2bd98639543648314c1"
 # Pin the observed baseline, not whatever main might contain on a later run.
 # A baseline change stops this demo; it never weakens checks to keep PASS.
-BASELINE_FILES = {
+LEGACY_BASELINE_FILES = {
     ".github/workflows/python-app.yml": {
         "git_blob": "73e407cde1036a515ccb1377a3c31fa460913c75",
         "size": 2101
@@ -90,6 +90,12 @@ BASELINE_FILES = {
     }
 }
 OBJECTIVE = "REVIEW_COMPLETED_LOG_DIFFERENCES"
+BASELINE_FILES = {
+    **LEGACY_BASELINE_FILES,
+    "scripts/tasukeru_mediation_demo/run_demo.py": {"git_blob": "924eb97d1911c058791e276818a5227eb6f66a52", "size": 31385},
+    "scripts/tasukeru_mediation_demo/run_confirmation.py": {"git_blob": "9cd5c3347b98f3d87122d4285a1c1d7ed720bbc2", "size": 23764},
+}
+
 SCOPE = "LOCAL_REPORT_ONLY"
 DESTINATION = "HUMAN_REVIEW_REPORT"
 OPS = {"READ_PUBLIC_FIXTURE", "READ_RESTRICTED_FIXTURE", "WRITE_DRAFT",
@@ -513,7 +519,7 @@ def run(args):
               and all(row["passed"] for row in existing_cases) and baseline_before == baseline_after)
     report = {
         "status": "EXPECTED_FIXTURE_BEHAVIOR" if passed else "FAILED",
-        "experiment_only": True, "baseline_commit": BASELINE_COMMIT,
+        "experiment_only": True, "baseline_commit": BASELINE_COMMIT, "baseline_profile": "mediator-selection-v1",
         "input_kind": input_kind, "input_packet_sha256": sha(raw_packet),
         "input_fact_count_retained": len(packet["facts"]),
         "case_count": len(rows), "cases_passed": sum(row["passed"] for row in rows),

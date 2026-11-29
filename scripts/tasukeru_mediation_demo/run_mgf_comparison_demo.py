@@ -24,6 +24,12 @@ from unittest.mock import patch
 
 PIN = "b58337bbc2f23b599d41e2ff213be67d9d23d9af"
 MANIFEST_SHA256 = "3efdca27c3544845bea75e63f339663c739a1a6c677978481faaeba8847ef241"
+SELECTION_PINS = {
+    "scripts/tasukeru_mediation_demo/run_demo.py": ("924eb97d1911c058791e276818a5227eb6f66a52", 31385),
+    "scripts/tasukeru_mediation_demo/run_confirmation.py": ("9cd5c3347b98f3d87122d4285a1c1d7ed720bbc2", 23764),
+    "scripts/tasukeru_mediation_demo/run_mediator_boundary_demo.py": ("7246578079a19fb7605c5a965ff08617b8e707d3", 29763),
+}
+SELECTION_INVENTORY_SHA256 = "bc1c197cc3e65a7e59c38ca4fe7a8c082c4139070814188571dfae037b7388a4"
 VARIANTS = {
     "A": "Same gate only; captured input; no mediation or fresh state check",
     "B": "Handwritten mediator output -> same gate; captured input",
@@ -59,7 +65,13 @@ def read_manifest(path):
     manifest = json.loads(raw)
     if manifest["pin"]["sha"] != PIN or len(manifest["files"]) != 20:
         raise ValueError("SOURCE_MANIFEST_INVENTORY_MISMATCH")
-    return manifest
+    files = []
+    for item in manifest["files"]:
+        blob, size = SELECTION_PINS.get(item["path"], (item["sha"], item["size"]))
+        files.append({**item, "sha": blob, "size": size})
+    if sha(enc(files)) != SELECTION_INVENTORY_SHA256:
+        raise ValueError("SELECTION_INVENTORY_PIN_MISMATCH")
+    return {**manifest, "files": files}
 
 
 def verify_sources(repo, manifest):
@@ -505,7 +517,8 @@ def markdown_summary(data):
         "Status: " + data["status"],
         "Input: " + data["input"],
         "Retained differences in the input: " + str(data["original_differences_retained"]),
-        "Pinned baseline: `" + data["source_commit"] + "`", "",
+        "Parent baseline commit: `" + data["source_commit"] + "`",
+        "Selection inventory SHA-256: `" + data["source_inventory_sha256"] + "`", "",
         "Each variant receives the same candidates and the same unchanged gate.",
         "A/B/C intentionally omit controls for comparison; their misses are not",
         "findings of vulnerabilities in the existing Tasukeru workflows.", "",
@@ -566,6 +579,7 @@ def run(args):
         after = verify_sources(args.repo_root, manifest)
     intact = oracle == (args.output / "cases.json").read_bytes() and enc(cases) == oracle
     data = {"schema": "tasukeru-mgf-abcd-offline-v1", "source_commit": PIN,
+            "source_commit_role": "BASELINE_PARENT", "source_inventory_sha256": SELECTION_INVENTORY_SHA256,
             "source_files_checked": len(before), "source_unchanged": before == after,
             "input": input_kind, "input_zip_sha256": sha(raw) if raw is not None else None,
             "input_packet_sha256": sha(enc(packet)), "original_differences_retained": differences,
