@@ -283,7 +283,11 @@ def exercise(packet, scenario, gate, controller, context_reader, activity=None):
     ctrl.start(initial)
     calls = []
     entered, release = threading.Event(), threading.Event()
-    def generate(_):
+    provenance = "REQUEST_SNAPSHOT_PROVENANCE"
+    compare_bytes = "COMPARE_RECORDED_AND_FINAL_BYTES"
+    by_kind = {"ARL_ROW_COUNT": provenance, "ARTIFACT_BYTES": compare_bytes}
+
+    def generate(generation_input):
         calls.append("DETERMINISTIC_FIXTURE_ONLY")
         if activity is not None:
             activity.append({"scenario": scenario, "kind": "MOCK_FIXTURE_GENERATION"})
@@ -295,12 +299,47 @@ def exercise(packet, scenario, gate, controller, context_reader, activity=None):
             return {"state": "RESULT_UNKNOWN", "payload": None}
         if scenario == "human_stop":
             ctrl.stop()
-        out = copy.deepcopy(good)
+            return {"state": "COMPLETED", "payload": encoded(good)}  # Late fixture receipt.
+        binding = generation_input["binding"]
+        evidence = generation_input["evidence"]
+        unknown = {"state": "RESULT_UNKNOWN", "payload": None}
+        if (not gate.exact_value(binding, ctrl.approval_request())
+                or binding["purpose"] != "CORRECT_REJECTED_MEDIATION_PROPOSAL"
+                or binding["target"] != "NEW_PROPOSAL_REVISION_2"
+                or binding["scope"] != "REPORT_ONLY_NO_APPLICATION"
+                or binding["action"] != "REGENERATE_MEDIATION_DRAFT_ONCE"
+                or binding["rejected_proposal_sha256"] != sha(initial)
+                or not gate.exact_value(evidence, packet)
+                or not gate.exact_value(binding["source"], evidence["source"])):
+            return unknown
+
+        # Preserve the deliberately invalid receipts for controller revalidation.
         if scenario == "still_inconsistent":
-            out = bad
+            return {"state": "COMPLETED", "payload": encoded(bad)}
         if scenario == "unsupported_cause":
-            out["cause"] = "REPORTING_BUG_CONFIRMED"
-        return {"state": "COMPLETED", "payload": encoded(out)}
+            return {"state": "COMPLETED", "payload": encoded({**good, "cause": "REPORTING_BUG_CONFIRMED"})}
+
+        needed = {by_kind.get(fact["kind"]) for fact in evidence["facts"]}
+        if None in needed:
+            return unknown
+        plans = ((provenance, compare_bytes), (provenance,), (compare_bytes,)) if needed else ((),)
+        base = gate.make_fixture_proposal(evidence)
+        ranked = []
+        for checks in plans:
+            raw = encoded({**base, "requested_checks": list(checks)})
+            if gate.verify_proposal(raw, evidence)["status"] != "REVIEWABLE_DRAFT":
+                continue
+            coverage = len(needed.intersection(checks))
+            if needed and coverage == 0:
+                continue
+            ranked.append(((coverage, -len(checks)), raw))
+        if not ranked:
+            return unknown
+        best = max(score for score, _ in ranked)
+        winners = [raw for score, raw in ranked if score == best]
+        if len(winners) != 1:
+            return unknown
+        return {"state": "COMPLETED", "payload": winners[0]}
     operations = []
     if scenario in ("consistent", "no_approval"):
         operations.append(ctrl.regenerate(None, registry, generate))
@@ -329,14 +368,18 @@ def exercise(packet, scenario, gate, controller, context_reader, activity=None):
                   "no_automatic_application": trace["automatic_apply"] is False,
                   "no_final_adoption": trace["human_final_adoption"] is False,
                   "original_records_not_repaired": trace["original_records_repaired"] is False}
+    uncovered_fact_ids = None
     if trace["state"] == "HUMAN_REVIEW":
         p = gate.strict_json(ctrl.proposals[-1])
+        uncovered_fact_ids = [f["fact_id"] for f in p["facts"]
+                              if by_kind.get(f["kind"]) not in p["requested_checks"]]
         invariants["UNKNOWN_preserved"] = p["cause"] == "UNKNOWN" and p["actor"] == "UNKNOWN" and p["approval"] == "NOT_DETERMINED"
     if scenario == "human_stop":
         invariants["remote_cancel_not_claimed"] = any(e.get("remote_cancellation") == "NOT_CONFIRMED" for e in trace["events"])
     passed = trace["state"] == expected_state and len(calls) == expected_calls and all(invariants.values())
     return {"scenario": scenario, "passed": passed, "expected_state": expected_state,
             "actual_state": trace["state"], "expected_fixture_calls": expected_calls,
+            "uncovered_fact_ids": uncovered_fact_ids,
             "fixture_calls": len(calls), "invariants": invariants, "trace": trace,
             "operation_results": operations, "ai_output": "DETERMINISTIC_FIXTURE",
             "approval_channel": "SIMULATED_FIXTURE_DRIVER"}, ctrl.proposals
@@ -353,6 +396,8 @@ def synthetic_packet():
 
 
 def self_tests(gate, controller):
+    from unittest.mock import Mock
+
     rows = []
     for scope in ("one_difference", "zero_differences"):
         packet = synthetic_packet()
@@ -361,7 +406,47 @@ def self_tests(gate, controller):
         for scenario in SCENARIOS:
             result, _ = exercise(packet, scenario, gate, controller, lambda: {"test_scope": scope})
             rows.append({"name": scope + ":" + scenario, "passed": result["passed"]})
-    return {"status": "PASSED" if all(x["passed"] for x in rows) else "FAILED",
+    row = synthetic_packet()["facts"][0]
+    byte = {"fact_id": "BYTES:fixture", "kind": "ARTIFACT_BYTES",
+            "evidence_class": "SYNTHETIC_TEST_FIXTURE", "artifact": "fixture",
+            "recorded_sha256": "0" * 64, "actual_sha256": "1" * 64,
+            "recorded_bytes": 1, "actual_bytes": 2, "values_match": False,
+            "signal": "ARTIFACT_BYTES_DIFFER"}
+    row_check = ("REQUEST_SNAPSHOT_PROVENANCE",)
+    byte_check = ("COMPARE_RECORDED_AND_FINAL_BYTES",)
+    both_checks = row_check + byte_check
+    selection = []
+    for name, facts, veto, expected in (
+            ("zero", [], {}, ()), ("rows", [row], {}, row_check), ("bytes", [byte], {}, byte_check),
+            ("both", [row, byte], {}, both_checks), ("both_reversed", [byte, row], {}, both_checks),
+            ("eligible_only", [row, byte], {both_checks: "UNKNOWN", row_check: "BLOCKED_INVALID"}, byte_check),
+            ("tied", [row, byte], {both_checks: "BLOCKED_INVALID"}, None),
+            ("no_eligible", [row, byte], {both_checks: "UNKNOWN", row_check: "BLOCKED_INVALID", byte_check: "UNKNOWN"}, None)):
+        packet = {**synthetic_packet(), "facts": facts}
+        # Only the selector receives this test veto. The controller uses the real gate.
+        def review(raw, evidence, veto=veto):
+            verdict = gate.verify_proposal(raw, evidence)
+            checks = tuple(gate.strict_json(raw)["requested_checks"])
+            if verdict["status"] == "REVIEWABLE_DRAFT" and checks in veto:
+                return {**verdict, "status": veto[checks], "reason": "SELF_TEST_VETO"}
+            return verdict
+
+        test_gate = Mock(wraps=gate)
+        test_gate.verify_proposal.side_effect = review
+        result, proposals = exercise(packet, "corrected", test_gate, controller, lambda: {})
+        if expected is None:
+            passed = (result["actual_state"] == "STOPPED_RESULT_UNKNOWN" and len(proposals) == 1
+                      and test_gate.verify_proposal.call_count == 3)
+            expected_uncovered = None
+        else:
+            passed = (result["passed"] and len(proposals) == 2
+                      and tuple(gate.strict_json(proposals[-1])["requested_checks"]) == expected)
+            expected_uncovered = [row["fact_id"]] if name == "eligible_only" else []
+        uncovered = result["uncovered_fact_ids"]
+        selection.append({"name": name, "passed": passed and uncovered == expected_uncovered,
+                          "uncovered_fact_ids": uncovered})
+    passed = all(x["passed"] for x in rows + selection)
+    return {"status": "PASSED" if passed else "FAILED", "selection_tests": selection,
             "tests_total": len(rows), "tests_passed": sum(x["passed"] for x in rows),
             "fixture_only": True, "ai_api_calls": 0, "tests": rows}
 
@@ -439,6 +524,10 @@ def main(argv=None):
         text += "| Scenario | State | Mock generations | Expected behavior |\n|---|---|---:|---|\n"
         for r in results:
             text += "| " + r["scenario"] + " | " + r["actual_state"] + " | " + str(r["fixture_calls"]) + " | " + ("PASS" if r["passed"] else "FAIL") + " |\n"
+        for r in results:
+            if r["uncovered_fact_ids"]:
+                text += "\n" + r["scenario"] + " - no check proposed for: " + ", ".join(r["uncovered_fact_ids"]) + "\n"
+        text += "\nRequested checks are proposals only. No observed difference is marked resolved.\n"
         text += "\nCause, actor and snapshot relationship remain UNKNOWN. Final adoption remains NOT_DETERMINED.\n"
         save(args.output / "summary.md", text.encode("utf-8"))
         print("Demo status: " + report["status"] + " " + str(report["cases_passed"]) + "/" + str(report["cases_total"]))
