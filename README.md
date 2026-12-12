@@ -165,3 +165,18 @@ This update does not announce formal adoption, a public implementation release o
 This is an experimental research direction and an unadopted design proposal. It does not announce an implemented algorithm change, completed integration, validated detection capability or production safety guarantee.
 
 Existing safety boundaries and human-review requirements remain unchanged.
+### Development Update — December 2026
+
+Development of the Maestro Orchestrator research framework is ongoing.
+
+The current research is transitioning from static mediation toward dynamic mediation. This transition requires careful adjustment of the overall balance between flexibility, safety, consistency, and human oversight.
+
+As these elements are closely interconnected, additional time is required for design refinement, integration, and verification.
+
+Development is therefore progressing deliberately, with overall system consistency and safety taking priority over speed.
+
+Existing safety boundaries and human-review requirements remain unchanged.
+
+Further technical details and validation results will be shared when appropriate.
+
+This update does not announce completed integration, final validation, or a production release.
